@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>红利低波每日信号 · P3 日定投</title>
+<style>
+:root{
+  --bg:#f6f7f9; --card:#ffffff; --ink:#1a1d21; --sub:#6b7280;
+  --line:#e5e7eb; --teal:#0f766e; --coral:#e05d44; --gold:#b45309;
+  --zone0:#0f766e; --zone1:#b45309; --zone2:#e05d44;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#111418; --card:#1a1e24; --ink:#e8eaed; --sub:#9aa1ab;
+    --line:#2c313a; --teal:#2dd4bf; --coral:#f87157; --gold:#fbbf24;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;}
+.wrap{max-width:920px;margin:0 auto;padding:28px 18px 60px}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:var(--sub);font-size:13px;margin-bottom:20px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card .k{color:var(--sub);font-size:12px;margin-bottom:4px}
+.card .v{font-size:19px;font-weight:600}
+.card .v.small{font-size:14px;font-weight:500}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:18px}
+.panel h2{font-size:14px;margin:0 0 10px;color:var(--sub);font-weight:600}
+.legend{font-size:12px;color:var(--sub);margin-top:8px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin:0 4px 0 12px;vertical-align:baseline}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--sub);font-weight:600}
+th:first-child,td:first-child{text-align:left}
+.st{display:inline-block;padding:1px 7px;border-radius:9px;font-size:12px;color:#fff}
+.st0{background:var(--zone0)} .st1{background:var(--zone1)} .st2{background:var(--zone2)}
+.err{color:var(--coral)}
+@media (max-width:640px){ .scroll{overflow-x:auto} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>红利低波每日信号 <span style="color:var(--sub);font-weight:400">· P3 日定投</span></h1>
+  <div class="sub">512890 / H30269 · RSI(15) 32/77 三档状态机 · <span id="upd">加载中…</span></div>
+  <div class="cards" id="cards"></div>
+  <div class="panel">
+    <h2>总权益 vs 累计投入（元）</h2>
+    <svg id="chart" viewBox="0 0 680 240" width="100%" role="img"
+      aria-label="总权益与累计投入曲线"><title>权益与投入曲线</title></svg>
+    <div class="legend"><span class="dot" style="background:var(--coral)"></span>总权益
+      <span class="dot" style="background:var(--sub)"></span>累计投入</div>
+  </div>
+  <div class="panel">
+    <h2>最近 60 个交易日</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>日期</th><th>收盘</th><th>RSI</th><th>状态</th><th>动作</th><th>总权益</th><th>累计投入</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+  </div>
+</div>
+<script>
+const ZN=["中性","超卖","超买"], ZC=["st0","st1","st2"];
+function act(x,prev){
+  let t;
+  if(x.st===2) t = x.s>0 ? "卖出全部入池" : "50 入池";
+  else t = "买入 "+x.a+" 元";
+  if(x.rd>0) t += "；池部署 "+x.rd;
+  return t;
+}
+function draw(d){
+  const days=d.days, last=days[days.length-1];
+  document.getElementById("upd").textContent="数据更新 "+d.updated+" · 最新 bar "+d.bar;
+  const eq=last.eq, inv=last.inv;
+  document.getElementById("cards").innerHTML=[
+    ["最新信号", last.d+" 收盘 "+last.c.toFixed(3)],
+    ["RSI(15)", last.r.toFixed(1)],
+    ["状态", '<span class="st '+ZC[last.st]+'">'+ZN[last.st]+"</span>"],
+    ["今日动作", act(last)],
+    ["总权益", eq.toLocaleString()+" 元"],
+    ["累计投入", inv.toLocaleString()+" 元"],
+    ["资金倍数", (eq/inv).toFixed(3)+"×"]
+  ].map(c=>'<div class="card"><div class="k">'+c[0]+'</div><div class="v'+(c[0]==="最新信号"?" small":"")+'">'+c[1]+"</div></div>").join("");
+  // chart
+  const W=680,H=240,P={l:52,r:10,t:12,b:22};
+  const max=Math.max(...days.map(x=>x.eq),...days.map(x=>x.inv))*1.05;
+  const n=days.length;
+  const px=i=>P.l+(W-P.l-P.r)*i/(n-1);
+  const py=v=>H-P.b-(H-P.t-P.b)*v/max;
+  const path=k=>days.map((x,i)=>(i?"L":"M")+px(i).toFixed(1)+" "+py(x[k]).toFixed(1)).join("");
+  const ticks=[0,.25,.5,.75,1].map(f=>{
+    const v=max*f/1.05, y=py(v);
+    return '<line x1="'+P.l+'" y1="'+y.toFixed(1)+'" x2="'+(W-P.r)+'" y2="'+y.toFixed(1)+'" stroke="var(--line)" stroke-width="1"/>'+
+      '<text x="'+(P.l-6)+'" y="'+(y+4).toFixed(1)+'" text-anchor="end" font-size="10" fill="var(--sub)">'+(v/10000).toFixed(1)+"万</text>";
+  }).join("");
+  document.getElementById("chart").innerHTML=
+    '<title>权益与投入曲线</title>'+ticks+
+    '<path d="'+path("inv")+'" fill="none" stroke="var(--sub)" stroke-width="1.6"/>'+
+    '<path d="'+path("eq")+'" fill="none" stroke="var(--coral)" stroke-width="2"/>';
+  // table
+  document.getElementById("rows").innerHTML=days.slice(-60).reverse().map((x,i,arr)=>{
+    const j=days.length-1-(i);
+    return "<tr><td>"+x.d+"</td><td>"+x.c.toFixed(3)+"</td><td>"+x.r.toFixed(1)+"</td>"+
+      '<td><span class="st '+ZC[x.st]+'">'+ZN[x.st]+"</span></td><td>"+act(x)+"</td>"+
+      "<td>"+x.eq.toLocaleString()+"</td><td>"+x.inv.toLocaleString()+"</td></tr>";
+  }).join("");
+}
+fetch("data.json").then(r=>{
+  if(!r.ok) throw new Error(r.status);
+  return r.json();
+}).then(draw).catch(e=>{
+  document.getElementById("upd").innerHTML='<span class="err">data.json 加载失败：'+e.message+"</span>";
+});
+</script>
+</body>
+</html>
