@@ -1,0 +1,35 @@
+name: P3 Daily Signal
+
+on:
+  schedule:
+    # 周一至周五 北京时间 14:45 (UTC 06:45)：
+    # 盘中 bar 算 RSI，15:00 前下单按当日净值成交
+    - cron: '45 6 * * 1-5'
+    # 15:18 (UTC 07:18) 收盘补跑：确认收盘 RSI；
+    # 若上一条延迟/漏推，最晚次日 15:00 前下单（T+1，已验证形态不变）
+    - cron: '18 7 * * 1-5'
+  workflow_dispatch:
+
+jobs:
+  p3-daily:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Run P3 signal
+        env:
+          SERVERCHAN_KEY: ${{ secrets.SERVERCHAN_KEY }}
+        run: |
+          OUT=$(python p3_daily.py)
+          echo "$OUT" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$SERVERCHAN_KEY" ]; then
+            curl -s -X POST "https://sctapi.ftqq.com/${SERVERCHAN_KEY}.send" \
+              --data-urlencode "title=P3 红利低波每日信号" \
+              --data-urlencode "desp=$OUT"
+          fi
