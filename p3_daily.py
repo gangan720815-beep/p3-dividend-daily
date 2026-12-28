@@ -77,12 +77,13 @@ def rsi_wilder(closes, period=15):
 
 
 def replay(rows, rsi):
-    """逐日重放 P3 状态机，返回最后一天的快照（含首次穿越标记）。"""
+    """逐日重放 P3 状态机，返回（最后一天快照，逐日历史记录）。"""
     shares = cash = invested = 0.0
     in_over = False
     redeploy_left = 0
     redeploy_q = 0.0
     snap = None
+    hist = []
     for i in range(len(rows)):
         r = rsi[i]
         if r is None:
@@ -124,13 +125,18 @@ def replay(rows, rsi):
                 "amt": amt, "redeploy_v": redeploy_v,
                 "redeploy_left": redeploy_left, "shares": shares,
                 "cash": cash, "invested": invested}
-    return snap
+        hist.append({"d": d, "c": close, "r": round(r, 1),
+                     "st": 2 if over else (1 if under else 0),
+                     "a": amt, "s": round(sold), "rd": round(redeploy_v),
+                     "sh": round(shares), "eq": round(shares * close + cash),
+                     "inv": round(invested)})
+    return snap, hist
 
 
 def main():
     rows = offline_rows() if "--offline" in sys.argv else fetch_rows()
     rsi = rsi_wilder([c for _, c in rows])
-    s = replay(rows, rsi)
+    s, hist = replay(rows, rsi)
     if s is None:
         print("无有效 RSI（历史不足）")
         return
@@ -159,6 +165,12 @@ def main():
     print(f"快照 持仓 {s['shares']:,.0f} 份 ≈ {s['shares'] * s['close']:,.0f} 元"
           f" | 池 {s['cash']:,.0f} 元 | 总权益 {eq:,.0f} 元")
     print(f"累计投入 {s['invested']:,.0f} 元  资金倍数 {eq / s['invested']:.3f}")
+    payload = {"updated": datetime.now(timezone(timedelta(hours=8)))
+               .strftime("%Y-%m-%d %H:%M"),
+               "bar": s["d"], "days": hist}
+    with open(os.path.join(HERE, "data.json"), "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
+    print(f"JSON 已写入 data.json（{len(hist)} 个交易日）")
 
 
 if __name__ == "__main__":
